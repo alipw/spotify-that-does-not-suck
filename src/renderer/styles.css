@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+
+/*
+ * Every colour is built from one hue and chroma, which lib/accent.ts takes
+ * from the cover that is playing. Surfaces carry a trace of it, the accent
+ * all of it.
+ */
+:root {
+  color-scheme: light dark;
+  --hue: 65;
+  --chroma: 0.12;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+
+  --color-bg: light-dark(oklch(0.985 calc(var(--chroma) * 0.04) var(--hue)), oklch(0.17 calc(var(--chroma) * 0.12) var(--hue)));
+  --color-panel: light-dark(oklch(0.96 calc(var(--chroma) * 0.08) var(--hue)), oklch(0.205 calc(var(--chroma) * 0.15) var(--hue)));
+  --color-raised: light-dark(oklch(0.925 calc(var(--chroma) * 0.12) var(--hue)), oklch(0.265 calc(var(--chroma) * 0.18) var(--hue)));
+  --color-line: light-dark(oklch(0.89 calc(var(--chroma) * 0.12) var(--hue)), oklch(0.29 calc(var(--chroma) * 0.18) var(--hue)));
+  --color-fg: light-dark(oklch(0.22 calc(var(--chroma) * 0.15) var(--hue)), oklch(0.96 calc(var(--chroma) * 0.05) var(--hue)));
+  --color-muted: light-dark(oklch(0.47 calc(var(--chroma) * 0.2) var(--hue)), oklch(0.73 calc(var(--chroma) * 0.15) var(--hue)));
+  --color-accent: light-dark(oklch(0.5 var(--chroma) var(--hue)), oklch(0.82 var(--chroma) var(--hue)));
+  --color-on-accent: light-dark(oklch(0.99 0 0), oklch(0.2 calc(var(--chroma) * 0.3) var(--hue)));
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply overflow-hidden bg-bg font-sans text-sm text-fg antialiased select-none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  input:focus-visible {
+    outline-offset: 0;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9px;
+    background: var(--color-raised) content-box;
+  }
+}
+
+/* One slider for seek and volume. `--fill` is the filled share, 0 to 1. */
+@utility slider {
+  appearance: none;
+  height: 16px;
+  background: linear-gradient(
+      to right,
+      var(--slider-color, var(--color-accent)) calc(var(--fill) * 100%),
+      var(--color-line) 0
+    )
+    center / 100% 3px no-repeat;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    background-size: 100% 5px;
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-fg);
+    opacity: 0;
+  }
+  &:hover::-webkit-slider-thumb,
+  &:focus-visible::-webkit-slider-thumb {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,74 @@
+import type {
+  Album,
+  Artist,
+  AuthStatus,
+  Device,
+  Page,
+  Playback,
+  PlayerStatus,
+  Playlist,
+  PlayRequest,
+  SearchResults,
+  Track,
+  Transport,
+} from './types'
+
+/**
+ * Everything the window can ask the main process to do. Add a line here and
+ * TypeScript asks for the handler in main/index.ts.
+ */
+export interface Commands {
+  'auth.status': () => AuthStatus
+  'auth.signIn': (clientId: string) => void
+  'auth.cancel': () => void
+  'auth.signOut': () => void
+
+  'player.status': () => PlayerStatus
+  'player.setKey': (key: string) => void
+  'player.retry': () => void
+
+  'playback.get': () => Playback
+  'playback.play': (request: PlayRequest) => void
+  'playback.transport': (command: Transport) => void
+  'playback.devices': () => Device[]
+  'playback.transfer': (deviceId: string) => void
+
+  'library.playlists': () => Playlist[]
+  'library.liked': (offset: number) => Page<Track>
+  'library.contains': (uri: string) => boolean
+  'library.save': (uri: string, saved: boolean) => void
+  'library.recent': () => Track[]
+  'library.topTracks': (range: TimeRange) => Track[]
+
+  'catalog.playlist': (id: string) => Playlist
+  'catalog.playlistTracks': (id: string, offset: number) => Page<Track>
+  'catalog.album': (id: string) => { album: Album; tracks: Track[] }
+  'catalog.artist': (id: string) => { artist: Artist; albums: Album[] }
+  'catalog.search': (query: string) => SearchResults
+
+  'app.openExternal': (link: ExternalLink) => void
+}
+
+export type TimeRange = 'short_term' | 'medium_term' | 'long_term'
+
+/** The window names a link instead of sending a URL, so it cannot open arbitrary ones. */
+export const EXTERNAL_LINKS = {
+  dashboard: 'https://developer.spotify.com/dashboard',
+  soloistKey: 'https://developer.spotify.com/dashboard/soloist',
+} as const
+export type ExternalLink = keyof typeof EXTERNAL_LINKS
+
+/** What the main process pushes to the window. */
+export interface Events {
+  auth: AuthStatus
+  player: PlayerStatus
+  playback: Playback
+}
+
+/** Electron flattens thrown errors to a string, so failures travel as values. */
+export type Reply<T> = { ok: true; value: T } | { ok: false; status: number; message: string }
+
+export interface Bridge {
+  invoke(command: string, ...args: unknown[]): Promise<Reply<unknown>>
+  on(event: string, listener: (payload: unknown) => void): () => void
+}
