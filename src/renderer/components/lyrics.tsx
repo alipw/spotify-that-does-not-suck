@@ -6,17 +6,22 @@ import { playback } from '../lib/state'
 /** After scrolling by hand, leave the lyrics where they are for this long. */
 const BROWSING = 4000
 
-/** Lyrics that follow the song. Choosing a line plays from there. */
-export function Lyrics({ lyrics: { lines, synced } }: { lyrics: LyricsType }) {
-  const current = useCurrentLine(playback.use(), synced ? lines : NONE)
+/** Lyrics that follow the song `uri`. Choosing a line plays from there. */
+export function Lyrics({ uri, lyrics: { lines, synced } }: { uri: string; lyrics: LyricsType }) {
+  const latest = playback.use()
+  // They stay up for a moment once another song plays, and should not follow that one.
+  const [state, setState] = useState(latest)
+  if (latest !== state && latest.track?.uri === uri) setState(latest)
+  const current = useCurrentLine(state, synced ? lines : NONE)
   const box = useRef<HTMLDivElement>(null)
   const active = useRef<HTMLButtonElement>(null)
   const browsedAt = useRef(0)
 
   const [follow] = useState(() => (behavior: ScrollBehavior) => {
-    if (Date.now() - browsedAt.current < BROWSING) return
-    const top = active.current ? active.current.offsetTop - box.current!.clientHeight * 0.3 : 0
-    box.current!.scrollTo({ top, behavior })
+    // The observer below can still report once after the lyrics have gone.
+    if (!box.current || Date.now() - browsedAt.current < BROWSING) return
+    const top = active.current ? active.current.offsetTop - box.current.clientHeight * 0.3 : 0
+    box.current.scrollTo({ top, behavior })
   })
   useLayoutEffect(() => {
     if (synced) follow(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
@@ -36,7 +41,7 @@ export function Lyrics({ lyrics: { lines, synced } }: { lyrics: LyricsType }) {
       ref={box}
       onWheel={browse}
       onTouchMove={browse}
-      className="relative h-full max-w-[40rem] min-w-0 flex-1 overflow-y-auto mask-y-from-85% text-[clamp(18px,1.7cqw,30px)] leading-tight font-semibold tracking-tight [scrollbar-width:none]"
+      className="relative size-full overflow-y-auto mask-y-from-85% text-[clamp(18px,1.7cqw,30px)] leading-tight font-semibold tracking-tight [scrollbar-width:none]"
     >
       {/* Room for the first and last lines to reach the reading position. */}
       <div className={synced ? 'pt-[30cqh] pb-[60cqh]' : 'py-[15cqh]'}>

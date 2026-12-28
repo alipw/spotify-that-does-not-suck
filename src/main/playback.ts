@@ -6,6 +6,7 @@ import {
   type PlayRequest,
   positionAt,
   type Repeat,
+  type Skip,
   type Transport,
 } from '@shared/types'
 import { AppError } from './errors'
@@ -50,7 +51,7 @@ interface Start {
  * any other Spotify Connect device, which is polled through the Web API.
  * Like every Spotify client, commands go to whichever device is active.
  */
-export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
+export class PlaybackController extends EventEmitter<{ playback: [Playback]; skip: [Skip] }> {
   #client: SpotifyClient
   #soloist: Soloist
   #remote: Playback = NOTHING_PLAYING
@@ -107,6 +108,7 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
   }
 
   async transport(command: Transport) {
+    if (command.type === 'next' || command.type === 'previous') this.emit('skip', command.type)
     if (this.#starting) {
       // Music is already on its way.
       if (command.type === 'resume') return this.#starting

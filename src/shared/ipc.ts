@@ -10,6 +10,7 @@ import type {
   Playlist,
   PlayRequest,
   SearchResults,
+  Skip,
   Track,
   Transport,
 } from './types'
@@ -69,6 +70,8 @@ export interface Events {
   auth: AuthStatus
   player: PlayerStatus
   playback: Playback
+  /** Sent when it is asked for, by a button or a media key, before the song has changed. */
+  skip: Skip
 }
 
 /** Electron flattens thrown errors to a string, so failures travel as values. */

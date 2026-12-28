@@ -48,7 +48,7 @@ export function Cover(props: { cover?: CoverType | null; size?: keyof CoverType;
   if (cover) {
     // The small one is already loaded, so it stands in while the full one arrives.
     const style = size === 'full' ? { background: `url("${cover.small}") center / cover` } : undefined
-    return <img src={cover[size]} alt="" loading="lazy" className={shape} style={style} />
+    return <img src={cover[size]} alt="" loading={size === 'full' ? 'eager' : 'lazy'} className={shape} style={style} />
   }
   return (
     <div className={`grid place-items-center text-muted ${shape}`}>

@@ -1,17 +1,27 @@
 import { useQuery } from '@tanstack/react-query'
 import { Shrink } from 'lucide-react'
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef } from 'react'
 import type { Track } from '@shared/types'
 import { queries } from '../lib/queries'
+import { useSongChange } from '../lib/song-change'
 import { Lyrics } from './lyrics'
 import { Artists } from './track-list'
 import { Cover, IconButton } from './ui'
 
 /** The playing song over the whole window: its cover, and its lyrics if there are any. */
 export function CoverView({ track, onClose }: { track: Track; onClose: () => void }) {
-  const { data: lyrics, error } = useQuery(queries.lyrics(track))
-  // Most songs have lyrics, so keep their place while they load.
-  const beside = lyrics !== null && !error
+  const covers = useRef<HTMLDivElement>(null)
+  const { phase, shown, leaving, back, turn } = useSongChange(track, covers)
+  const changing = track.uri !== shown.uri
+  const song = changing ? shown : track
+  const { data: lyrics, error } = useQuery(queries.lyrics(song))
+  // Have the next ones ready by the time their cover is.
+  useQuery(queries.lyrics(track))
+  // Most songs have lyrics, so the first cover keeps their place while they load. Later ones wait in the middle.
+  const beside = phase === 'still' && !changing && !error && (lyrics === undefined ? turn === 0 : lyrics !== null)
+  // Oldest first. A song keeps its key when it leaves, so its cover stays the same element.
+  const songs = [...(leaving ? [{ song: leaving, key: turn - 1 }] : []), { song, key: turn }]
+  const sliding = phase === 'sliding'
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -24,35 +34,75 @@ export function CoverView({ track, onClose }: { track: Track; onClose: () => voi
 
   return (
     <section aria-label="Now playing" className="@container-size absolute inset-0 overflow-hidden bg-bg">
-      {track.cover && (
-        <img src={track.cover.small} alt="" className="absolute inset-0 size-full scale-125 object-cover blur-3xl" />
-      )}
+      {songs.map(({ song: { cover }, key }) => (
+        <div
+          key={key}
+          className={`absolute inset-0 bg-bg ${sliding && key === turn ? 'animate-fade-in motion-reduce:animate-none' : ''}`}
+        >
+          {cover && <img src={cover.small} alt="" className="size-full scale-125 object-cover blur-3xl" />}
+        </div>
+      ))}
       <div className="absolute inset-0 bg-black/65" />
 
-      <div className="relative flex h-full items-center justify-center gap-[clamp(32px,4cqw,72px)] px-12">
-        <div className={`shrink-0 ${beside ? 'w-[min(34cqw,56cqh,640px)]' : 'w-[min(60cqw,64cqh,640px)]'}`}>
-          <Tilt>
-            <Cover
-              key={track.cover?.full}
-              cover={track.cover}
-              size="full"
-              className="aspect-square w-full rounded-xl shadow-2xl"
-            />
-          </Tilt>
-          <p className="mt-5 truncate text-xl font-semibold tracking-tight">{track.name}</p>
-          <p className="mt-0.5 truncate text-fg/75">
-            <Artists artists={track.artists} />
-          </p>
-          {error && <p className="mt-3 text-fg/60">{error.message}</p>}
+      <div className="cover-stage absolute inset-0">
+        <div className="grid h-full place-items-center">
+          <div
+            ref={covers}
+            className="cover-place grid items-center motion-reduce:transition-none"
+            style={{ '--beside': beside ? 1 : 0, '--from': back ? -1 : 1 } as CSSProperties}
+          >
+            {songs.map(({ song, key }) => (
+              <div
+                key={key}
+                inert={key !== turn}
+                className={`col-start-1 row-start-1 min-w-0 motion-reduce:animate-none ${sliding ? (key === turn ? 'animate-slide-in' : 'animate-slide-out') : ''}`}
+              >
+                <Song track={song} />
+                {error && key === turn && <p className="mt-3 text-fg/60">{error.message}</p>}
+              </div>
+            ))}
+          </div>
         </div>
-        {beside && (lyrics ? <Lyrics key={track.uri} lyrics={lyrics} /> : <div className="max-w-[40rem] flex-1" />)}
+        {lyrics && !sliding && (
+          <div
+            key={turn}
+            inert={!beside}
+            className={`lyrics-place absolute inset-y-0 transition duration-300 motion-reduce:transition-none starting:translate-x-10 starting:opacity-0 ${beside ? 'delay-100' : 'translate-x-10 opacity-0'}`}
+          >
+            <Lyrics uri={song.uri} lyrics={lyrics} />
+          </div>
+        )}
       </div>
 
-      {lyrics && <h2 className="absolute top-6 left-12 text-lg font-semibold tracking-tight [@media(max-height:600px)]:hidden">Lyrics</h2>}
+      <h2
+        aria-hidden={!beside || !lyrics}
+        className={`absolute top-6 left-12 text-lg font-semibold tracking-tight transition-opacity duration-300 [@media(max-height:600px)]:hidden ${beside && lyrics ? '' : 'opacity-0'}`}
+      >
+        Lyrics
+      </h2>
       <IconButton label="Close" onClick={onClose} className="no-drag absolute top-0.5 right-[calc(var(--window-buttons)+4px)]">
         <Shrink size={18} />
       </IconButton>
     </section>
+  )
+}
+
+function Song({ track }: { track: Track }) {
+  return (
+    <>
+      <Tilt>
+        <Cover
+          key={track.cover?.full}
+          cover={track.cover}
+          size="full"
+          className="aspect-square w-full rounded-xl shadow-2xl"
+        />
+      </Tilt>
+      <p className="mt-5 truncate text-xl font-semibold tracking-tight">{track.name}</p>
+      <p className="mt-0.5 truncate text-fg/75">
+        <Artists artists={track.artists} />
+      </p>
+    </>
   )
 }
 

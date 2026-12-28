@@ -140,6 +140,8 @@ export type PlayRequest =
   /** Loose tracks. `ordered` turns shuffle off first so they play as listed. */
   | { uris: string[]; ordered?: boolean }
 
+export type Skip = 'next' | 'previous'
+
 export type Transport =
   | { type: 'resume' }
   | { type: 'pause' }

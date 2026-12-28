@@ -100,6 +100,7 @@ function main() {
   })
   soloist.on('status', (status) => push('player', status))
   playback.on('playback', (state) => push('playback', state))
+  playback.on('skip', (to) => push('skip', to))
 
   const raise = () => {
     if (window?.isMinimized()) window.restore()

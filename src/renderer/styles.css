@@ -28,6 +28,50 @@
   --color-on-accent: light-dark(oklch(0.99 0 0), oklch(0.2 calc(var(--chroma) * 0.3) var(--hue)));
 }
 
+/* The cover view. `--beside` goes from 0, the cover in the middle, to 1, next to the lyrics. */
+@property --beside {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@utility cover-stage {
+  --gap: clamp(32px, 4cqw, 72px);
+  --cover-alone: min(60cqw, 64cqh, 640px);
+  --cover-beside: min(34cqw, 56cqh, 640px);
+  --lyrics: min(40rem, 100cqw - 6rem - var(--cover-beside) - var(--gap));
+}
+@utility cover-place {
+  width: calc(var(--cover-alone) + (var(--cover-beside) - var(--cover-alone)) * var(--beside));
+  translate: calc((var(--gap) + var(--lyrics)) / -2 * var(--beside));
+  transition: --beside 400ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+@utility lyrics-place {
+  width: var(--lyrics);
+  left: calc(50% + (var(--cover-beside) + var(--gap) - var(--lyrics)) / 2);
+}
+
+/* `--from` is the side a new cover comes from: 1 is right, -1 left. */
+@theme {
+  --animate-slide-in: slide-in 500ms cubic-bezier(0.6, 0, 0.15, 1) both;
+  --animate-slide-out: slide-out 500ms cubic-bezier(0.6, 0, 0.15, 1) both;
+  --animate-fade-in: fade-in 500ms both;
+  @keyframes slide-in {
+    from {
+      translate: calc((50cqw + 50% + 3rem) * var(--from));
+    }
+  }
+  @keyframes slide-out {
+    to {
+      translate: calc((50cqw + 50% + 3rem) * var(--from) * -1);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 @layer base {
   html,
   body,
