@@ -1,9 +1,7 @@
-import type { Playback, PlayRequest, Transport } from '@shared/types'
+import { type Playback, type PlayRequest, positionAt, type Transport } from '@shared/types'
 import { call } from './bridge'
 import { playback, showError } from './state'
-
-export const positionAt = (state: Playback, now = Date.now()) =>
-  Math.min(state.positionMs + (state.playing ? now - state.at : 0), state.track?.durationMs ?? 0)
+import { createStore } from './store'
 
 /** What the state will be once the command lands. Shown at once, so controls never lag. */
 function predict(state: Playback, command: Transport): Playback {
@@ -39,4 +37,16 @@ export async function transport(command: Transport) {
 
 export const toggle = () => transport({ type: playback.get().playing ? 'pause' : 'resume' })
 
-export const play = (request: PlayRequest) => call('playback.play', request).catch(showError)
+/** How many starts have not landed yet. It can take seconds just after this app opens. */
+export const starting = createStore(0)
+
+export async function play(request: PlayRequest) {
+  starting.set(starting.get() + 1)
+  try {
+    await call('playback.play', request)
+  } catch (error) {
+    showError(error)
+  } finally {
+    starting.set(starting.get() - 1)
+  }
+}

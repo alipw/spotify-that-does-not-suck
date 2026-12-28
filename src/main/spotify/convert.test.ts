@@ -3,8 +3,8 @@ import { cover, page, playlist, track } from './convert'
 
 test('picks the smallest covers that stay sharp', () => {
   const images = [640, 300, 64].map((width) => ({ url: String(width), width }))
-  expect(cover(images)).toEqual({ small: '64', large: '300' })
-  expect(cover([{ url: 'only' }])).toEqual({ small: 'only', large: 'only' })
+  expect(cover(images)).toEqual({ small: '64', large: '300', full: '640' })
+  expect(cover([{ url: 'only' }])).toEqual({ small: 'only', large: 'only', full: 'only' })
   expect(cover([])).toBeNull()
 })
 

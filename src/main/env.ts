@@ -9,6 +9,7 @@ const override = (name: string) => (app.isPackaged ? undefined : process.env[nam
 export const env = {
   api: override('STDNS_API_URL') ?? 'https://api.spotify.com/v1',
   accounts: override('STDNS_ACCOUNTS_URL') ?? 'https://accounts.spotify.com',
+  lyrics: override('STDNS_LYRICS_URL') ?? 'https://lrclib.net/api',
   /** Run this program instead of downloading Soloist. */
   soloist: override('STDNS_SOLOIST'),
   userData: override('STDNS_USER_DATA'),

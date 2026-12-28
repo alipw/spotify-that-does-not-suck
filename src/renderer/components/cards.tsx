@@ -18,7 +18,7 @@ export function Cards({ cards }: { cards: Card[] }) {
           <a href={href(card.route)} className="group block">
             <Cover
               cover={card.cover}
-              large
+              size="large"
               className={`aspect-square w-full group-hover:brightness-90 ${card.round ? 'rounded-full' : 'rounded-md'}`}
             />
             <p className="mt-2.5 truncate font-medium">{card.title}</p>

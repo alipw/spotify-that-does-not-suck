@@ -42,12 +42,17 @@ export function PlayContext({ uri }: { uri: string }) {
   )
 }
 
-export function Cover({ cover, large, className = '' }: { cover?: CoverType | null; large?: boolean; className?: string }) {
+export function Cover(props: { cover?: CoverType | null; size?: keyof CoverType; className?: string }) {
+  const { cover, size = 'small', className = '' } = props
   const shape = `shrink-0 bg-raised object-cover ${className}`
-  if (cover) return <img src={large ? cover.large : cover.small} alt="" loading="lazy" className={shape} />
+  if (cover) {
+    // The small one is already loaded, so it stands in while the full one arrives.
+    const style = size === 'full' ? { background: `url("${cover.small}") center / cover` } : undefined
+    return <img src={cover[size]} alt="" loading="lazy" className={shape} style={style} />
+  }
   return (
     <div className={`grid place-items-center text-muted ${shape}`}>
-      <Music2 size={large ? 32 : 16} />
+      <Music2 size={size === 'small' ? 16 : 32} />
     </div>
   )
 }
@@ -61,7 +66,7 @@ export function PageHeader(props: {
 }) {
   return (
     <header className="mb-7 flex items-end gap-6">
-      {props.showCover && <Cover cover={props.cover} large className="size-44 rounded-lg shadow-lg" />}
+      {props.showCover && <Cover cover={props.cover} size="large" className="size-44 rounded-lg shadow-lg" />}
       <div className="min-w-0">
         <h1 className="line-clamp-2 text-4xl font-semibold tracking-tight text-balance">{props.title}</h1>
         {props.detail && <p className="mt-2 text-muted">{props.detail}</p>}

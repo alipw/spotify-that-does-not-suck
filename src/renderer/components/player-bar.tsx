@@ -13,9 +13,9 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import type { Playback, Repeat as RepeatMode } from '@shared/types'
+import { type Playback, positionAt, type Repeat as RepeatMode } from '@shared/types'
 import { call } from '../lib/bridge'
-import { positionAt, toggle, transport } from '../lib/controls'
+import { starting, toggle, transport } from '../lib/controls'
 import { duration } from '../lib/format'
 import { queries, queryClient } from '../lib/queries'
 import { href } from '../lib/router'
@@ -27,8 +27,9 @@ import { Cover, IconButton } from './ui'
 const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { off: 'context', context: 'track', track: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat', context: 'Repeat: all', track: 'Repeat: this song' }
 
-export function PlayerBar() {
+export function PlayerBar({ coverOpen, onToggleCover }: { coverOpen: boolean; onToggleCover: () => void }) {
   const state = playback.use()
+  const waiting = starting.use() > 0
   const { track } = state
   const idle = !track
   const RepeatIcon = state.repeat === 'track' ? Repeat1 : Repeat
@@ -40,7 +41,16 @@ export function PlayerBar() {
         <div className="flex min-w-0 items-center gap-3">
           {track && (
             <>
-              <Cover cover={track.cover} className="size-12 rounded-md" />
+              <button
+                type="button"
+                aria-label="Cover and lyrics"
+                title={coverOpen ? 'Close' : 'Show cover and lyrics'}
+                aria-expanded={coverOpen}
+                onClick={onToggleCover}
+                className="shrink-0 rounded-md hover:brightness-90"
+              >
+                <Cover cover={track.cover} className="size-12 rounded-md" />
+              </button>
               <div className="min-w-0">
                 <p className="truncate font-medium">
                   {track.album ? (
@@ -75,8 +85,9 @@ export function PlayerBar() {
           <button
             type="button"
             aria-label={state.playing ? 'Pause' : 'Play'}
+            aria-busy={waiting}
             onClick={toggle}
-            className="mx-1.5 grid size-11 place-items-center rounded-full bg-accent text-on-accent hover:brightness-110"
+            className="mx-1.5 grid size-11 place-items-center rounded-full bg-accent text-on-accent hover:brightness-110 aria-busy:animate-pulse"
           >
             {state.playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
           </button>

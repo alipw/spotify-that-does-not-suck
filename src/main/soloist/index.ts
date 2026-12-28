@@ -41,9 +41,6 @@ export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [P
   get playback() {
     return this.#playback
   }
-  get ready() {
-    return this.#status.state === 'ready'
-  }
 
   /** Spotify's id for this device, which Soloist makes once and keeps. */
   deviceId() {
@@ -83,6 +80,7 @@ export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [P
       this.#set({ state: 'needs-key' })
       return
     }
+    this.#set({ state: 'starting' })
     const run = await this.#reset()
     try {
       const program = await this.#install(run, renew)

@@ -3,6 +3,7 @@ import type {
   Artist,
   AuthStatus,
   Device,
+  Lyrics,
   Page,
   Playback,
   PlayerStatus,
@@ -46,7 +47,12 @@ export interface Commands {
   'catalog.artist': (id: string) => { artist: Artist; albums: Album[] }
   'catalog.search': (query: string) => SearchResults
 
+  /** Null when nobody has written them down. */
+  'lyrics.get': (track: Track) => Lyrics | null
+
   'app.openExternal': (link: ExternalLink) => void
+  /** The cover view is dark in either theme, and so are the window buttons over it. */
+  'app.coverOpen': (open: boolean) => void
 }
 
 export type TimeRange = 'short_term' | 'medium_term' | 'long_term'

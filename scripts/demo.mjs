@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { coverSvg, library } from './demo-data.mjs'
+import { coverSvg, library, lyrics } from './demo-data.mjs'
 
 const PORT = 4790
 const BASE = `http://127.0.0.1:${PORT}`
@@ -102,6 +102,15 @@ createServer(async (request, response) => {
   if (path.startsWith('/cover/')) {
     response.writeHead(200, { 'content-type': 'image/svg+xml', 'access-control-allow-origin': '*' })
     response.end(coverSvg(parseInt(path.slice(7), 10)))
+  } else if (path === '/lyrics/get') {
+    const name = query.get('track_name')
+    const duration = Number(query.get('duration'))
+    const found = lyrics(
+      tracks.findIndex((track) => track.name === name && Math.round(track.duration_ms / 1000) === duration),
+    )
+    json(found ? 200 : 404, found ? { duration, ...found } : {})
+  } else if (path === '/lyrics/search') {
+    json(200, [])
   } else if (path === '/authorize') {
     const back = `${query.get('redirect_uri')}?code=demo&state=${query.get('state')}`
     response.writeHead(302, { location: back }).end()
@@ -123,6 +132,7 @@ createServer(async (request, response) => {
       ...process.env,
       STDNS_API_URL: BASE,
       STDNS_ACCOUNTS_URL: BASE,
+      STDNS_LYRICS_URL: `${BASE}/lyrics`,
       STDNS_USER_DATA: userData,
       STDNS_SOLOIST: join(import.meta.dirname, 'demo-soloist.mjs'),
     },

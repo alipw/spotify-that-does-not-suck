@@ -1,4 +1,5 @@
 import { dehydrate, hydrate, infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
+import type { Track } from '@shared/types'
 import { type CommandError, call } from './bridge'
 
 const MINUTE = 60_000
@@ -48,6 +49,8 @@ export const queries = {
   artist: (id: string) => queryOptions({ queryKey: ['artist', id], queryFn: () => call('catalog.artist', id) }),
   search: (query: string) =>
     queryOptions({ queryKey: ['search', query], queryFn: () => call('catalog.search', query), enabled: query !== '' }),
+  lyrics: (track: Track) =>
+    queryOptions({ queryKey: ['lyrics', track.uri], queryFn: () => call('lyrics.get', track), staleTime: Infinity }),
   /** What "Mix my taste" draws from. */
   mixSources: queryOptions({
     queryKey: ['mix-sources'],

@@ -1,5 +1,13 @@
 import { EventEmitter } from 'node:events'
-import { type Device, NOTHING_PLAYING, type Playback, type PlayRequest, type Repeat, type Transport } from '@shared/types'
+import {
+  type Device,
+  NOTHING_PLAYING,
+  type Playback,
+  type PlayRequest,
+  positionAt,
+  type Repeat,
+  type Transport,
+} from '@shared/types'
 import { AppError } from './errors'
 import type { Soloist } from './soloist'
 import type { SpotifyClient } from './spotify/client'
@@ -24,6 +32,17 @@ interface RawPlayback {
 const POLL = 10_000
 /** Spotify needs a moment before a command shows in its state. */
 const SETTLE = 700
+/** Spotify can take a while to notice this computer, so starts are retried after each of these. */
+const RETRIES = [300, 700, 1000, 1500, 2000, 2500, 3000, 4000]
+/** A paired player may report itself logged out for a moment while it starts. */
+const PAIRING_GRACE = 4000
+
+/** What `/me/player/play` should start. Nothing means resume. */
+interface Start {
+  uris?: string[]
+  context_uri?: string
+  offset?: { uri: string }
+}
 
 /**
  * One playback state and one set of controls over two very different players:
@@ -41,6 +60,9 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
   #polls = 0
   /** This computer's Connect id, once Spotify has listed it. */
   #localId: string | null = null
+  /** Bumped by every start and cancel; an older start that is still retrying gives up. */
+  #starts = 0
+  #starting: Promise<void> | null = null
 
   constructor(client: SpotifyClient, soloist: Soloist) {
     super()
@@ -67,6 +89,8 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
 
   reset() {
     this.watch(false)
+    clearTimeout(this.#timer)
+    this.#cancelStart()
     this.#polls++
     this.#setRemote(NOTHING_PLAYING)
   }
@@ -83,11 +107,32 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
   }
 
   async transport(command: Transport) {
+    if (this.#starting) {
+      // Music is already on its way.
+      if (command.type === 'resume') return this.#starting
+      if (command.type === 'pause') {
+        this.#cancelStart()
+        if (this.current.source === 'none') return
+      }
+    }
     if (this.current.source === 'local') this.#local(command)
     else {
       await this.#web(command)
-      this.#schedule(SETTLE)
+      if ((command.type === 'resume' || command.type === 'pause') && this.#remote.source === 'remote') {
+        const now = Date.now()
+        const positionMs = positionAt(this.#remote, now)
+        this.#setRemote({ ...this.#remote, playing: command.type === 'resume', positionMs, at: now })
+      }
+      // Media keys work while the window is hidden, and the desktop shows what they did.
+      this.#schedule(SETTLE, true)
     }
+  }
+
+  /** The play/pause key. */
+  async toggle() {
+    // Nobody was watching, so another device may have been started or stopped since.
+    if (!this.#watching && !this.#starting && this.current.source !== 'local') await this.#poll()
+    await this.transport({ type: this.#starting || this.current.playing ? 'pause' : 'resume' })
   }
 
   async devices(): Promise<Device[]> {
@@ -104,33 +149,100 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
   }
 
   async transfer(deviceId: string) {
+    this.#cancelStart()
     await this.#client.put('/me/player', {}, { device_ids: [deviceId], play: this.current.playing })
     this.#schedule(SETTLE)
   }
 
+  #start(body?: Start): Promise<void> {
+    const starting = this.#keepStarting(++this.#starts, body).finally(() => {
+      if (this.#starting === starting) this.#starting = null
+    })
+    return (this.#starting = starting)
+  }
+
+  #cancelStart() {
+    this.#starts++
+    this.#starting = null
+  }
+
   /**
    * Starts go through the Web API even for this computer: Soloist's own `play`
-   * cannot start a playlist at a chosen song.
+   * cannot start a playlist at a chosen song. Spotify often does not know this
+   * computer yet, or has forgotten it, so that is never treated as a failure:
+   * wake the device, try again, and in the end have Soloist play by itself.
    */
-  async #start(body?: unknown) {
-    if (this.current.source === 'remote') return this.#client.put('/me/player/play', {}, body)
-    const cached = this.#localId !== null
-    try {
-      await this.#client.put('/me/player/play', { device_id: await this.#localDevice() }, body)
-    } catch (error) {
-      if (!cached || !(error instanceof AppError) || error.status !== 404) throw error
-      // Pairing again gives this computer a new id.
-      this.#localId = null
-      await this.#client.put('/me/player/play', { device_id: await this.#localDevice() }, body)
+  async #keepStarting(start: number, body?: Start): Promise<void> {
+    const cancelled = () => start !== this.#starts
+    for (const delay of [...RETRIES, null]) {
+      const remote = this.current.source === 'remote'
+      if (!remote) await this.#untilReady(cancelled)
+      if (cancelled()) return
+      try {
+        const query = remote ? {} : { device_id: await this.#localDevice() }
+        if (cancelled()) return
+        await this.#client.put('/me/player/play', query, body)
+        return
+      } catch (error) {
+        if (cancelled()) return
+        const status = error instanceof AppError ? error.status : 0
+        if (status !== 404 && (remote || status < 500)) throw error
+        // The other device has gone, so the music starts here instead.
+        if (remote) this.#setRemote(NOTHING_PLAYING)
+        else if (status === 404) {
+          this.#localId = null
+          this.#wake()
+        }
+      }
+      if (delay !== null) await sleep(delay)
+      if (cancelled()) return
+    }
+    await this.#startDirectly(cancelled, body)
+  }
+
+  /** Waits for the player on this computer while it starts. Throws if only the person can get it going. */
+  async #untilReady(cancelled: () => boolean) {
+    if (this.#soloist.status.state === 'failed') await this.#soloist.start()
+    for (let pairing = 0; !cancelled(); await sleep(200)) {
+      const { status } = this.#soloist
+      if (status.state === 'ready') return
+      if (status.state === 'failed') throw new AppError(status.message)
+      // Soloist limits how long these take.
+      if (status.state === 'starting' || status.state === 'downloading') continue
+      if (status.state === 'pairing' && (pairing += 200) <= PAIRING_GRACE) continue
+      throw new AppError('Set up playback on this computer, or start Spotify on another device.')
     }
   }
 
+  /** This computer's id: as Spotify lists it, or else the one Soloist keeps, which may work already. */
   async #localDevice(): Promise<string> {
-    if (!this.#soloist.ready) throw new AppError('Set up playback on this computer, or start Spotify on another device.')
     if (this.#localId) return this.#localId
-    const local = (await this.devices()).find((device) => device.local)
-    if (!local) throw new AppError('Spotify does not list this computer yet. Try again in a few seconds.')
-    return (this.#localId = local.id)
+    const listed = (await this.devices()).find((device) => device.local)
+    if (listed) return (this.#localId = listed.id)
+    const id = await this.#soloist.deviceId()
+    if (!id) throw new AppError('This computer has no device id yet.', 404)
+    return id
+  }
+
+  /** Has Soloist announce this computer to Spotify as the active device. */
+  #wake() {
+    try {
+      this.#soloist.send('activate')
+    } catch {
+      // Its socket is reconnecting; the next try wakes it.
+    }
+  }
+
+  /** Without the Web API: the chosen song plays, but not the rest of its playlist. */
+  async #startDirectly(cancelled: () => boolean, body: Start = {}) {
+    const [first, ...rest] = body.uris ?? [body.offset?.uri ?? body.context_uri]
+    this.#soloist.send('play', first ? { uri: first } : {})
+    for (const uri of rest) this.#soloist.send('add_to_queue', { uri })
+    for (let waited = 0; waited < 5000; waited += 200) {
+      if (cancelled() || (this.current.source === 'local' && this.current.playing)) return
+      await sleep(200)
+    }
+    if (!cancelled()) throw new AppError('Spotify is not responding, so the music could not start.')
   }
 
   #local(command: Transport) {
@@ -184,9 +296,10 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
     }
   }
 
-  #schedule(ms: number) {
+  /** `anyway` polls even when nobody is watching. */
+  #schedule(ms: number, anyway = false) {
     clearTimeout(this.#timer)
-    if (this.#watching) this.#timer = setTimeout(() => void this.#poll(), ms)
+    if (this.#watching || anyway) this.#timer = setTimeout(() => void this.#poll(), ms)
   }
 
   async #poll() {
@@ -211,6 +324,8 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback] }> {
     if (this.#soloist.playback.source !== 'local') this.emit('playback', this.current)
   }
 }
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** Sooner than usual when the song is about to end. */
 function untilNextPoll({ playing, track, positionMs }: Playback) {

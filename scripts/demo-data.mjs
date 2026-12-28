@@ -43,6 +43,21 @@ export function library(base) {
   return { artists, albums, tracks, playlists }
 }
 
+/** In LRCLIB's shape. Of every four songs, two have timed lyrics, one plain and one none. */
+export function lyrics(i) {
+  const kind = i % 4
+  if (i < 0 || kind === 3) return null
+  const lines = Array.from({ length: 40 }, (_, n) =>
+    n % 9 === 8 ? '' : `${FIRST[(i + n * 3) % FIRST.length]} ${LAST[(i + n) % LAST.length].toLowerCase()}${n % 4 === 1 ? ', and all the while the lights were going out along the water' : ' again'}`,
+  )
+  const two = (value) => String(value).padStart(2, '0')
+  const time = (n) => `[${two(Math.floor((2 + n * 3) / 60))}:${two((2 + n * 3) % 60)}.00]`
+  return {
+    plainLyrics: lines.join('\n'),
+    syncedLyrics: kind === 2 ? null : lines.map((line, n) => `${time(n)} ${line}`).join('\n'),
+  }
+}
+
 export function coverSvg(i) {
   const [back, front] = COLOURS[i % COLOURS.length]
   const shapes = [

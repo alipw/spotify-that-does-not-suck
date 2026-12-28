@@ -10,6 +10,9 @@
   color-scheme: light dark;
   --hue: 65;
   --chroma: 0.12;
+  /* The strip at the top that moves the window, and the room its buttons take on the right. */
+  --title-bar: env(titlebar-area-height, 24px);
+  --window-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
 
 @theme inline {
@@ -49,6 +52,13 @@
     border-radius: 9px;
     background: var(--color-raised) content-box;
   }
+}
+
+@utility drag {
+  -webkit-app-region: drag;
+}
+@utility no-drag {
+  -webkit-app-region: no-drag;
 }
 
 /* One slider for seek and volume. `--fill` is the filled share, 0 to 1. */

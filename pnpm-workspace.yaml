@@ -1,3 +1,5 @@
 allowBuilds:
   electron: true
+  # Only needed to build a Windows installer.
+  electron-winstaller: false
   esbuild: true

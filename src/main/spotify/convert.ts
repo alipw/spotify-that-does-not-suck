@@ -58,7 +58,7 @@ export function cover(images: Maybe<RawImage[]>): Cover | null {
   if (!images?.length) return null
   const sized = images.toSorted((a, b) => (a.width ?? 640) - (b.width ?? 640))
   const pick = (width: number) => (sized.find((image) => (image.width ?? 640) >= width) ?? sized.at(-1)!).url
-  return { small: pick(64), large: pick(300) }
+  return { small: pick(64), large: pick(300), full: sized.at(-1)!.url }
 }
 
 const refs = (list: Maybe<RawRef[]>): Ref[] => (list ?? []).map((r) => ({ id: r.id ?? '', name: r.name ?? '' }))

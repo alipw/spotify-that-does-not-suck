@@ -4,6 +4,8 @@ export interface Cover {
   /** Smallest image that is still sharp in a list row. */
   small: string
   large: string
+  /** The largest there is. */
+  full: string
 }
 
 export interface Ref {
@@ -22,6 +24,18 @@ export interface Track {
   cover: Cover | null
   /** Same recording on different releases shares this. */
   isrc: string | null
+}
+
+export interface LyricLine {
+  /** When it is sung. Zero throughout when the lyrics are not synced. */
+  atMs: number
+  /** Empty where only music plays. */
+  text: string
+}
+
+export interface Lyrics {
+  synced: boolean
+  lines: LyricLine[]
 }
 
 export interface Album {
@@ -115,6 +129,10 @@ export const NOTHING_PLAYING: Playback = {
   shuffle: false,
   repeat: 'off',
 }
+
+/** Where the song is now. */
+export const positionAt = (state: Playback, now = Date.now()) =>
+  Math.min(state.positionMs + (state.playing ? now - state.at : 0), state.track?.durationMs ?? 0)
 
 export type PlayRequest =
   /** A playlist, album or artist, optionally from one of its tracks. */

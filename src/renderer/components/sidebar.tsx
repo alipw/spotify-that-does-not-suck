@@ -84,7 +84,7 @@ function SearchBox({ query }: { query: string }) {
         value={text}
         onChange={(event) => search(event.target.value)}
         onFocus={(event) => event.target.select()}
-        className="h-9 w-full rounded-md bg-raised pr-2 pl-9 placeholder:text-muted"
+        className="no-drag h-9 w-full rounded-md bg-raised pr-2 pl-9 placeholder:text-muted"
       />
     </div>
   )

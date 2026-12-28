@@ -4,6 +4,8 @@ import { type Commands, EXTERNAL_LINKS, type Events, type Reply } from '@shared/
 import { Auth } from './auth'
 import { env } from './env'
 import { AppError, messageOf } from './errors'
+import { lyrics } from './lyrics'
+import { mpris } from './mpris'
 import { PlaybackController } from './playback'
 import { Soloist } from './soloist'
 import { SpotifyClient } from './spotify/client'
@@ -20,6 +22,10 @@ function main() {
   const soloist = new Soloist(join(app.getPath('userData'), 'soloist'))
   const playback = new PlaybackController(client, soloist)
   let window: BrowserWindow | null = null
+  let coverOpen = false
+  const paintButtons = () => {
+    if (ownTitleBar) window?.setTitleBarOverlay(windowButtons(coverOpen || nativeTheme.shouldUseDarkColors))
+  }
 
   type Handlers = { [K in keyof Commands]: (...args: Parameters<Commands[K]>) => Awaitable<ReturnType<Commands[K]>> }
   const handlers: Handlers = {
@@ -54,8 +60,14 @@ function main() {
     'catalog.artist': (id) => library.artist(id),
     'catalog.search': (query) => library.search(query),
 
+    'lyrics.get': (track) => lyrics(track),
+
     'app.openExternal': (link) => {
       if (Object.hasOwn(EXTERNAL_LINKS, link)) void shell.openExternal(EXTERNAL_LINKS[link])
+    },
+    'app.coverOpen': (open) => {
+      coverOpen = open
+      paintButtons()
     },
   }
 
@@ -89,16 +101,29 @@ function main() {
   soloist.on('status', (status) => push('player', status))
   playback.on('playback', (state) => push('playback', state))
 
+  const raise = () => {
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  }
+  if (process.platform === 'linux') {
+    const update = mpris({
+      current: () => playback.current,
+      transport: (command) => playback.transport(command),
+      toggle: () => playback.toggle(),
+      raise,
+      quit: () => app.quit(),
+    })
+    playback.on('playback', update)
+  }
+
   Menu.setApplicationMenu(null)
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false))
   window = createWindow()
   for (const event of ['show', 'hide', 'minimize', 'restore'] as const) window.on(event as 'show', watch)
   window.on('closed', () => (window = null))
+  nativeTheme.on('updated', paintButtons)
 
-  app.on('second-instance', () => {
-    if (window?.isMinimized()) window.restore()
-    window?.focus()
-  })
+  app.on('second-instance', raise)
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', () => soloist.stop())
 
@@ -107,6 +132,15 @@ function main() {
 
 type Awaitable<T> = T | Promise<T>
 
+/** macOS keeps its own title bar. Elsewhere the page reaches the top edge, with the window buttons drawn over it. */
+const ownTitleBar = process.platform !== 'darwin'
+
+const windowButtons = (dark: boolean) => ({
+  color: '#00000000',
+  symbolColor: dark ? '#f2f2f2' : '#262626',
+  height: 40,
+})
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1240,
@@ -114,8 +148,12 @@ function createWindow() {
     minWidth: 760,
     minHeight: 480,
     show: false,
-    title: 'Does Not Suck',
+    title: 'Spotify that does not suck (foundation version)',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#f7f7f7',
+    ...(ownTitleBar && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: windowButtons(nativeTheme.shouldUseDarkColors),
+    }),
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs') },
   })
   window.once('ready-to-show', () => window.show())

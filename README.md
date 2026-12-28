@@ -30,6 +30,7 @@ Without step 2 the app still browses, and controls music on your other devices.
 | `pnpm dev` | The app, with hot reload. F12 opens the developer tools. |
 | `pnpm demo` | The same against a fake Spotify and a silent fake Soloist: no account, no rate limits. |
 | `pnpm start` | The production build. |
+| `pnpm install-app` | Builds the app and adds it to your start menu (Linux). Run again to update. |
 | `pnpm check` | Types, lint and tests. |
 
 ## How it fits together
@@ -48,9 +49,16 @@ src/renderer   the window; it never sees a token
   that is this computer, controls go straight to Soloist over a local socket and
   state is pushed back. Any other device goes through the Web API and is polled.
 - **Starting music** always goes through the Web API, because Soloist's own
-  `play` cannot start a playlist at a chosen song.
+  `play` cannot start a playlist at a chosen song. Spotify is often slow to
+  notice this computer, so a start is retried quietly for some seconds before
+  Soloist is told to play the song by itself.
+- **Media keys** and the desktop's media controls work on Linux through MPRIS
+  (`main/mpris.ts`). Chromium only offers that for sound it plays itself.
 - **Colour** comes from the playing cover: `renderer/lib/accent.ts` sets one hue
   and one chroma, and every colour in `styles.css` is built from them.
+- **Lyrics** come from [LRCLIB](https://lrclib.net), since Spotify's API has
+  none (`main/lyrics.ts`). It is asked only while the cover view is open, and is
+  sent the song's title, artist, album and length.
 
 ## Limits set by Spotify
 
