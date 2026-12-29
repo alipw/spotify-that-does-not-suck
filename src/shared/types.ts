@@ -145,7 +145,8 @@ export type Skip = 'next' | 'previous'
 export type Transport =
   | { type: 'resume' }
   | { type: 'pause' }
-  | { type: 'next' }
+  /** Goes this many songs ahead, or one. */
+  | { type: 'next'; songs?: number }
   | { type: 'previous' }
   | { type: 'seek'; positionMs: number }
   | { type: 'volume'; volume: number }

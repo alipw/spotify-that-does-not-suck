@@ -7,12 +7,13 @@ import {
   positionAt,
   type Repeat,
   type Skip,
+  type Track,
   type Transport,
 } from '@shared/types'
 import { AppError } from './errors'
 import type { Soloist } from './soloist'
 import type { SpotifyClient } from './spotify/client'
-import { type RawTrack, track } from './spotify/convert'
+import { list, type RawTrack, track } from './spotify/convert'
 
 interface RawDevice {
   id?: string | null
@@ -29,6 +30,10 @@ interface RawPlayback {
   shuffle_state?: boolean
   repeat_state?: Repeat
 }
+interface RawQueue {
+  currently_playing?: RawTrack | null
+  queue?: (RawTrack | null)[] | null
+}
 
 const POLL = 10_000
 /** Spotify needs a moment before a command shows in its state. */
@@ -37,6 +42,8 @@ const SETTLE = 700
 const RETRIES = [300, 700, 1000, 1500, 2000, 2500, 3000, 4000]
 /** A paired player may report itself logged out for a moment while it starts. */
 const PAIRING_GRACE = 4000
+/** Longer than Soloist takes to get to the next song. */
+const SKIP_TIMEOUT = 1000
 
 /** What `/me/player/play` should start. Nothing means resume. */
 interface Start {
@@ -51,7 +58,7 @@ interface Start {
  * any other Spotify Connect device, which is polled through the Web API.
  * Like every Spotify client, commands go to whichever device is active.
  */
-export class PlaybackController extends EventEmitter<{ playback: [Playback]; skip: [Skip] }> {
+export class PlaybackController extends EventEmitter<{ playback: [Playback]; queue: []; skip: [Skip] }> {
   #client: SpotifyClient
   #soloist: Soloist
   #remote: Playback = NOTHING_PLAYING
@@ -64,6 +71,10 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
   /** Bumped by every start and cancel; an older start that is still retrying gives up. */
   #starts = 0
   #starting: Promise<void> | null = null
+  /** Going several songs ahead. The songs on the way are not shown. */
+  #jumping = false
+  /** What the queue followed from when it was last announced. */
+  #queueOf = ''
 
   constructor(client: SpotifyClient, soloist: Soloist) {
     super()
@@ -71,14 +82,24 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
     this.#soloist = soloist
     soloist.on('playback', (playback) => {
       if (playback.source === 'local') this.#remote = NOTHING_PLAYING
-      this.emit('playback', this.current)
+      this.#announce()
       // The account may have moved to another device.
       if (playback.source === 'none' && this.#watching) this.#schedule(SETTLE)
+    })
+    soloist.on('queue', () => {
+      if (this.current.source === 'local' && !this.#jumping) this.emit('queue')
     })
   }
 
   get current(): Playback {
     return this.#soloist.playback.source === 'local' ? this.#soloist.playback : this.#remote
+  }
+
+  /** What plays after this song, the next one first. */
+  async queue(): Promise<Track[]> {
+    if (this.current.source === 'local') return this.#soloist.queue
+    if (this.current.source === 'none') return []
+    return toQueue(await this.#client.get<RawQueue | null>('/me/player/queue'))
   }
 
   watch(on: boolean) {
@@ -108,6 +129,7 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
   }
 
   async transport(command: Transport) {
+    if (command.type === 'next' && this.#jumping) return
     if (command.type === 'next' || command.type === 'previous') this.emit('skip', command.type)
     if (this.#starting) {
       // Music is already on its way.
@@ -117,7 +139,8 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
         if (this.current.source === 'none') return
       }
     }
-    if (this.current.source === 'local') this.#local(command)
+    if (command.type === 'next' && command.songs && command.songs > 1) await this.#jump(command.songs)
+    else if (this.current.source === 'local') this.#local(command)
     else {
       await this.#web(command)
       if ((command.type === 'resume' || command.type === 'pause') && this.#remote.source === 'remote') {
@@ -154,6 +177,28 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
     this.#cancelStart()
     await this.#client.put('/me/player', {}, { device_ids: [deviceId], play: this.current.playing })
     this.#schedule(SETTLE)
+  }
+
+  /** Neither player can go straight to a song in its queue without losing the rest of it, so this skips there. */
+  async #jump(songs: number) {
+    const { source } = this.current
+    this.#jumping = true
+    try {
+      for (let i = 0; i < songs && this.current.source === source; i++) {
+        if (source !== 'local') await this.#web({ type: 'next' })
+        else {
+          const from = this.current.track?.uri
+          this.#local({ type: 'next' })
+          // The same song twice in a row looks like no change, so this does not wait for ever.
+          for (let waited = 0; waited < SKIP_TIMEOUT && this.current.track?.uri === from; waited += 20) await sleep(20)
+        }
+      }
+    } finally {
+      this.#jumping = false
+      this.#announce()
+      if (source === 'local') this.emit('queue')
+      else this.#schedule(SETTLE, true)
+    }
   }
 
   #start(body?: Start): Promise<void> {
@@ -323,7 +368,17 @@ export class PlaybackController extends EventEmitter<{ playback: [Playback]; ski
 
   #setRemote(playback: Playback) {
     this.#remote = playback
-    if (this.#soloist.playback.source !== 'local') this.emit('playback', this.current)
+    if (this.#soloist.playback.source !== 'local') this.#announce()
+  }
+
+  #announce() {
+    if (this.#jumping) return
+    this.emit('playback', this.current)
+    // Soloist says when its queue changes. For other devices, these are the signs of it.
+    const { source, deviceName, track, contextUri, shuffle, repeat } = this.current
+    const queueOf = [source, deviceName, track?.uri, contextUri, shuffle, repeat].join()
+    if (queueOf !== this.#queueOf) this.emit('queue')
+    this.#queueOf = queueOf
   }
 }
 
@@ -333,6 +388,12 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 function untilNextPoll({ playing, track, positionMs }: Playback) {
   if (!playing || !track) return POLL
   return Math.max(SETTLE, Math.min(POLL, track.durationMs - positionMs + SETTLE))
+}
+
+export function toQueue(raw: RawQueue | null): Track[] {
+  const tracks = list(raw?.queue, (item) => track(item))
+  // With nothing left to play, Spotify repeats the current song to fill the list.
+  return tracks.every(({ uri }) => uri === raw?.currently_playing?.uri) ? [] : tracks
 }
 
 export function toPlayback(raw: RawPlayback | null, now = Date.now()): Playback {

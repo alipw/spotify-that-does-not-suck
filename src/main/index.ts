@@ -44,6 +44,7 @@ function main() {
     'playback.get': () => playback.current,
     'playback.play': (request) => playback.play(request),
     'playback.transport': (command) => playback.transport(command),
+    'playback.queue': () => playback.queue(),
     'playback.devices': () => playback.devices(),
     'playback.transfer': (deviceId) => playback.transfer(deviceId),
 
@@ -100,6 +101,7 @@ function main() {
   })
   soloist.on('status', (status) => push('player', status))
   playback.on('playback', (state) => push('playback', state))
+  playback.on('queue', () => push('queue', null))
   playback.on('skip', (to) => push('skip', to))
 
   const raise = () => {

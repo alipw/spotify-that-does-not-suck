@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, test, vi } from 'vitest'
-import { NOTHING_PLAYING, type Playback, type PlayerStatus } from '@shared/types'
+import { NOTHING_PLAYING, type Playback, type PlayerStatus, type Track } from '@shared/types'
 import { AppError } from './errors'
-import { PlaybackController } from './playback'
+import { PlaybackController, toQueue } from './playback'
 import type { Soloist } from './soloist'
 import type { SpotifyClient } from './spotify/client'
 
@@ -179,4 +179,41 @@ test('the play/pause key on this computer needs no Web API', async () => {
   await playback.toggle()
   expect(soloist.send.mock.calls).toEqual([['pause'], ['play']])
   expect(client.get).not.toHaveBeenCalled()
+})
+
+test('going ahead several songs is one skip, and shows only the last', async () => {
+  vi.useFakeTimers()
+  const { playback, soloist, playHere } = setup()
+  const song = (n: number) => ({ track: { uri: `song${n}`, durationMs: 1000 } as Track })
+  playHere(song(0))
+  let at = 0
+  soloist.send.mockImplementation(() => void setTimeout(() => playHere(song(++at)), 50))
+  const shown: (string | undefined)[] = []
+  const skipped = vi.fn()
+  playback.on('playback', ({ track }) => shown.push(track?.uri))
+  playback.on('skip', skipped)
+  const jumped = playback.transport({ type: 'next', songs: 3 })
+  await vi.runAllTimersAsync()
+  await jumped
+  expect(soloist.send.mock.calls).toEqual([['skip_next'], ['skip_next'], ['skip_next']])
+  expect(shown).toEqual(['song3'])
+  expect(skipped).toHaveBeenCalledOnce()
+})
+
+test('another device is asked for its queue, and the window hears when that may have changed', async () => {
+  const { playback, client } = setup({ remote: { ...PHONE, item: { uri: 'a' } } })
+  const changed = vi.fn()
+  playback.on('queue', changed)
+  playback.watch(true)
+  await vi.waitFor(() => expect(playback.current.source).toBe('remote'))
+  playback.watch(false)
+  expect(changed).toHaveBeenCalledOnce()
+  client.get.mockResolvedValueOnce({ currently_playing: { uri: 'a' }, queue: [{ uri: 'b' }, { uri: 'a' }] })
+  expect((await playback.queue()).map(({ uri }) => uri)).toEqual(['b', 'a'])
+  expect(client.get).toHaveBeenLastCalledWith('/me/player/queue')
+})
+
+test('a queue that only repeats the current song is empty', () => {
+  expect(toQueue({ currently_playing: { uri: 'a' }, queue: [{ uri: 'a' }, { uri: 'a' }] })).toEqual([])
+  expect(toQueue(null)).toEqual([])
 })

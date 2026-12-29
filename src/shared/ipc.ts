@@ -32,6 +32,8 @@ export interface Commands {
   'playback.get': () => Playback
   'playback.play': (request: PlayRequest) => void
   'playback.transport': (command: Transport) => void
+  /** What plays after this song, the next one first. */
+  'playback.queue': () => Track[]
   'playback.devices': () => Device[]
   'playback.transfer': (deviceId: string) => void
 
@@ -70,6 +72,8 @@ export interface Events {
   auth: AuthStatus
   player: PlayerStatus
   playback: Playback
+  /** Another song may be next. The window asks for the queue only while it shows it. */
+  queue: null
   /** Sent when it is asked for, by a button or a media key, before the song has changed. */
   skip: Skip
 }

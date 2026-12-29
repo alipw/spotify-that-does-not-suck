@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Bridge, Events } from '@shared/ipc'
 
 // Written as an object so that TypeScript asks for a missing one.
-const EVENTS: Record<keyof Events, true> = { auth: true, player: true, playback: true, skip: true }
+const EVENTS: Record<keyof Events, true> = { auth: true, player: true, playback: true, queue: true, skip: true }
 
 const bridge: Bridge = {
   invoke: (command, ...args) => ipcRenderer.invoke('command', command, args),

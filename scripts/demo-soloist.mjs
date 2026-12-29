@@ -60,6 +60,13 @@ const playbackState = () => ({
   options,
 })
 
+/** Announcements carry ten songs. */
+const queue = (limit = 10) => ({
+  type: 'queue_changed',
+  previous: [],
+  upcoming: list.slice(index + 1).slice(0, limit || undefined).map((track) => ({ uid: track.uri, source: 'context', item: entity(track) })),
+})
+
 const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
 const tell = (message) => server.clients.forEach((client) => client.send(JSON.stringify(message)))
 const go = (to) => {
@@ -67,11 +74,13 @@ const go = (to) => {
   seek(0)
   status = 'playing'
   tell(playbackState())
+  tell(queue())
 }
 
 const commands = {
   get_auth_state: () => tell(authState()),
   get_state: () => tell(playbackState()),
+  get_queue: ({ limit = 0 }) => tell(queue(limit)),
   play: () => {
     seek(now())
     status = 'playing'

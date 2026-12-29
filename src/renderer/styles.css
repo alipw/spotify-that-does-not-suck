@@ -12,6 +12,8 @@
   --chroma: 0.12;
   /* The strip at the top that moves the window, and the room its buttons take on the right. */
   --title-bar: env(titlebar-area-height, 24px);
+  /* How wide the queue is where it floats over the cover view. */
+  --queue-card: 16rem;
   --window-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
 
@@ -34,20 +36,32 @@
   inherits: false;
   initial-value: 0;
 }
+/* The width the queue takes on the right, or 0. */
+@property --queue {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 @utility cover-stage {
+  transition: --queue 400ms cubic-bezier(0.4, 0, 0.1, 1);
+  --room: 100cqw - var(--queue);
   --gap: clamp(32px, 4cqw, 72px);
   --cover-alone: min(60cqw, 64cqh, 640px);
-  --cover-beside: min(34cqw, 56cqh, 640px);
-  --lyrics: min(40rem, 100cqw - 6rem - var(--cover-beside) - var(--gap));
+  --cover-beside: min(34cqw, 56cqh, 640px, (var(--room)) * 0.4);
+  --lyrics: min(40rem, var(--room) - 6rem - var(--cover-beside) - var(--gap));
+  /* Alone, the cover stays in the middle of the window unless the queue would be over it. */
+  --aside: max(0px, 50cqw + var(--cover-alone) / 2 + 3rem - (var(--room)));
 }
 @utility cover-place {
   width: calc(var(--cover-alone) + (var(--cover-beside) - var(--cover-alone)) * var(--beside));
-  translate: calc((var(--gap) + var(--lyrics)) / -2 * var(--beside));
+  translate: calc(
+    (var(--gap) + var(--lyrics) + var(--queue)) / -2 * var(--beside) - var(--aside) * (1 - var(--beside))
+  );
   transition: --beside 400ms cubic-bezier(0.4, 0, 0.1, 1);
 }
 @utility lyrics-place {
   width: var(--lyrics);
-  left: calc(50% + (var(--cover-beside) + var(--gap) - var(--lyrics)) / 2);
+  left: calc(50% + (var(--cover-beside) + var(--gap) - var(--lyrics) - var(--queue)) / 2);
 }
 
 /* `--from` is the side a new cover comes from: 1 is right, -1 left. */
@@ -57,12 +71,12 @@
   --animate-fade-in: fade-in 500ms both;
   @keyframes slide-in {
     from {
-      translate: calc((50cqw + 50% + 3rem) * var(--from));
+      translate: calc((50cqw + 50% + 3rem + var(--aside)) * var(--from));
     }
   }
   @keyframes slide-out {
     to {
-      translate: calc((50cqw + 50% + 3rem) * var(--from) * -1);
+      translate: calc((50cqw + 50% + 3rem + var(--aside)) * var(--from) * -1);
     }
   }
   @keyframes fade-in {

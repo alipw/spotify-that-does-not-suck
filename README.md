@@ -54,6 +54,9 @@ src/renderer   the window; it never sees a token
   Soloist is told to play the song by itself.
 - **Media keys** and the desktop's media controls work on Linux through MPRIS
   (`main/mpris.ts`). Chromium only offers that for sound it plays itself.
+- **The queue** in the cover view comes from Soloist, which says when it changes,
+  or for other devices from the Web API, asked again when the song changes.
+  Choosing a song further on skips up to it, since neither can go there directly.
 - **Colour** comes from the playing cover: `renderer/lib/accent.ts` sets one hue
   and one chroma, and every colour in `styles.css` is built from them.
 - **Lyrics** come from [LRCLIB](https://lrclib.net), since Spotify's API has

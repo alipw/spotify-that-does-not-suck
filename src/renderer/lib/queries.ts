@@ -51,6 +51,8 @@ export const queries = {
     queryOptions({ queryKey: ['search', query], queryFn: () => call('catalog.search', query), enabled: query !== '' }),
   lyrics: (track: Track) =>
     queryOptions({ queryKey: ['lyrics', track.uri], queryFn: () => call('lyrics.get', track), staleTime: Infinity }),
+  /** Out of date as soon as it is not shown. */
+  queue: queryOptions({ queryKey: ['queue'], queryFn: () => call('playback.queue'), staleTime: 0, gcTime: 0 }),
   /** What "Mix my taste" draws from. */
   mixSources: queryOptions({
     queryKey: ['mix-sources'],

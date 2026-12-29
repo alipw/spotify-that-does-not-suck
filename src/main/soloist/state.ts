@@ -29,6 +29,7 @@ export interface Message {
   position?: Position
   options?: { shuffle?: boolean; repeat?: Repeat }
   message?: string
+  upcoming?: { item?: Entity }[]
 }
 
 const WIDTHS: Record<string, number> = { small: 64, default: 300, large: 640 }

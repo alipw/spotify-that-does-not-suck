@@ -5,25 +5,31 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { NOTHING_PLAYING, type Playback, type PlayerStatus } from '@shared/types'
+import { NOTHING_PLAYING, type Playback, type PlayerStatus, type Track } from '@shared/types'
 import { env } from '../env'
 import { AppError, messageOf } from '../errors'
 import { ensureInstalled, supported } from './install'
-import { type Message, reduce } from './state'
+import { entityToTrack, type Message, reduce } from './state'
 
 const BUILD_EXPIRED = 10
 const START_TIMEOUT = 20_000
+/** Soloist announces this many upcoming songs. More have to be asked for. */
+const ANNOUNCED = 10
+const QUEUE_LENGTH = 50
 
 /**
  * Runs Spotify's Soloist player as a child process, so this computer shows up
  * as a Spotify Connect device, and talks to it over its loopback WebSocket.
  */
-export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [Playback] }> {
+export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [Playback]; queue: [Track[]] }> {
   readonly deviceName = `Does Not Suck (${hostname().slice(0, 32)})`
   #root: string
   #data: string
   #status: PlayerStatus = supported() || env.soloist ? { state: 'needs-key' } : { state: 'unsupported' }
   #playback: Playback = NOTHING_PLAYING
+  #queue: Track[] = []
+  /** Whether the next queue to arrive should be the full one. */
+  #queueAsked = false
   #child: ChildProcess | null = null
   #socket: WebSocket | null = null
   /** Bumped by every start and stop; work from an older run gives up. */
@@ -40,6 +46,10 @@ export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [P
   }
   get playback() {
     return this.#playback
+  }
+  /** What plays after this song. */
+  get queue() {
+    return this.#queue
   }
 
   /** Spotify's id for this device, which Soloist makes once and keeps. */
@@ -121,6 +131,7 @@ export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [P
     this.#socket = null
     this.#child?.kill()
     this.#child = null
+    this.#queue = []
     this.#setPlayback(NOTHING_PLAYING)
   }
 
@@ -213,10 +224,25 @@ export class Soloist extends EventEmitter<{ status: [PlayerStatus]; playback: [P
   }
 
   #receive(message: Message) {
+    if (message.type === 'queue_changed') return this.#receiveQueue(message)
     if (message.type === 'auth_state') {
       this.#set({ state: message.logged_in ? 'ready' : 'pairing', deviceName: this.deviceName })
+      if (message.logged_in) this.#askQueue()
     }
     this.#setPlayback(reduce(this.#playback, message, this.deviceName))
+  }
+
+  #askQueue() {
+    this.#queueAsked = true
+    this.send('get_queue', { limit: QUEUE_LENGTH })
+  }
+
+  /** An answer looks just like an announcement, which may leave songs out. */
+  #receiveQueue({ upcoming = [] }: Message) {
+    if (!this.#queueAsked && upcoming.length >= ANNOUNCED) return this.#askQueue()
+    this.#queueAsked = false
+    this.#queue = upcoming.map(({ item }) => entityToTrack(item)).filter((track) => track !== null)
+    this.emit('queue', this.#queue)
   }
 
   #fail(message: string) {

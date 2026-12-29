@@ -1,16 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
-import { Shrink } from 'lucide-react'
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef } from 'react'
+import { ListMusic, Shrink } from 'lucide-react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Track } from '@shared/types'
 import { queries } from '../lib/queries'
 import { useSongChange } from '../lib/song-change'
 import { Lyrics } from './lyrics'
+import { Queue } from './queue'
 import { Artists } from './track-list'
 import { Cover, IconButton } from './ui'
 
-/** The playing song over the whole window: its cover, and its lyrics if there are any. */
+const QUEUE_HIDDEN = 'queue-hidden'
+
+/** The playing song over the whole window: its cover, its lyrics if there are any, and what comes next. */
 export function CoverView({ track, onClose }: { track: Track; onClose: () => void }) {
   const covers = useRef<HTMLDivElement>(null)
+  const [queueOpen, setQueueOpen] = useState(() => localStorage.getItem(QUEUE_HIDDEN) === null)
   const { phase, shown, leaving, back, turn } = useSongChange(track, covers)
   const changing = track.uri !== shown.uri
   const song = changing ? shown : track
@@ -32,6 +36,12 @@ export function CoverView({ track, onClose }: { track: Track; onClose: () => voi
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
+  const toggleQueue = () => {
+    if (queueOpen) localStorage.setItem(QUEUE_HIDDEN, '')
+    else localStorage.removeItem(QUEUE_HIDDEN)
+    setQueueOpen(!queueOpen)
+  }
+
   return (
     <section aria-label="Now playing" className="@container-size absolute inset-0 overflow-hidden bg-bg">
       {songs.map(({ song: { cover }, key }) => (
@@ -44,7 +54,9 @@ export function CoverView({ track, onClose }: { track: Track; onClose: () => voi
       ))}
       <div className="absolute inset-0 bg-black/65" />
 
-      <div className="cover-stage absolute inset-0">
+      <div
+        className={`cover-stage absolute inset-0 motion-reduce:transition-none ${queueOpen ? '@min-[60rem]:[--queue:var(--queue-card)]' : ''}`}
+      >
         <div className="grid h-full place-items-center">
           <div
             ref={covers}
@@ -80,9 +92,22 @@ export function CoverView({ track, onClose }: { track: Track; onClose: () => voi
       >
         Lyrics
       </h2>
-      <IconButton label="Close" onClick={onClose} className="no-drag absolute top-0.5 right-[calc(var(--window-buttons)+4px)]">
-        <Shrink size={18} />
-      </IconButton>
+      {/* A narrower window has no room for it beside the lyrics. */}
+      {queueOpen && (
+        <div className="pointer-events-none absolute top-12 right-3.5 bottom-3.5 hidden w-(--queue-card) *:pointer-events-auto @min-[60rem]:block">
+          <Queue />
+        </div>
+      )}
+      <div className="no-drag absolute top-0.5 right-[calc(var(--window-buttons)+4px)] flex">
+        <div className="hidden @min-[60rem]:block">
+          <IconButton label={queueOpen ? 'Hide queue' : 'Show queue'} on={queueOpen} onClick={toggleQueue}>
+            <ListMusic size={18} />
+          </IconButton>
+        </div>
+        <IconButton label="Close" onClick={onClose}>
+          <Shrink size={18} />
+        </IconButton>
+      </div>
     </section>
   )
 }
